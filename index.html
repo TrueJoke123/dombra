@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b1410">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Домбра — тюнер</title>
+<style>
+  :root { --bg:#1b1410; --card:#2a201a; --text:#f3e9dc; --muted:#b9a894; --ok:#5fd18b; --warn:#f2b84b; --bad:#ef6b5b; --accent:#d9a066; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color:transparent; }
+  main { max-width:480px; margin:0 auto; padding:16px 16px 32px; display:flex; flex-direction:column; gap:14px; min-height:100%; }
+  h1 { font-size:20px; margin:4px 0 0; font-weight:650; letter-spacing:.2px; }
+  .sub { color:var(--muted); font-size:14px; margin-top:-8px; }
+  .strings { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .str { background:var(--card); border:2px solid transparent; border-radius:14px; padding:12px; color:var(--text);
+    font:inherit; text-align:left; cursor:pointer; }
+  .str b { display:block; font-size:22px; }
+  .str span { color:var(--muted); font-size:13px; }
+  .str.active { border-color:var(--accent); }
+  .str.done b::after { content:" ✓"; color:var(--ok); }
+  .gauge { background:var(--card); border-radius:18px; padding:18px 12px 16px; text-align:center; }
+  svg { width:100%; height:auto; display:block; }
+  #note { font-size:56px; font-weight:700; line-height:1; margin-top:-6px; }
+  #cents { color:var(--muted); font-size:15px; margin-top:6px; min-height:20px; }
+  #advice { font-size:22px; font-weight:650; margin-top:12px; min-height:58px; }
+  #advice.ok { color:var(--ok); } #advice.low, #advice.high { color:var(--warn); } #advice.far { color:var(--bad); }
+  .row { display:flex; gap:10px; }
+  button.main { flex:1; background:var(--accent); color:#1b1410; border:0; border-radius:14px; padding:16px; font:inherit; font-size:18px; font-weight:700; cursor:pointer; }
+  button.sec { flex:1; background:var(--card); color:var(--text); border:0; border-radius:14px; padding:14px; font:inherit; font-size:15px; cursor:pointer; }
+  button.sec[aria-pressed="false"] { color:var(--muted); }
+  .help { color:var(--muted); font-size:14px; line-height:1.45; background:var(--card); border-radius:14px; padding:12px 14px; }
+  .help b { color:var(--text); }
+  #level { height:6px; background:#3a2e25; border-radius:3px; overflow:hidden; margin:12px 20px 0; }
+  #level i { display:block; height:100%; width:0; background:var(--accent); transition:width .08s; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Домбра — тюнер</h1>
+  <div class="sub">Строй ре–соль. Щипните одну струну и слушайте подсказку.</div>
+
+  <div class="strings">
+    <button class="str" data-i="0"><b>Ре</b><span>низкая струна · D3</span></button>
+    <button class="str" data-i="1"><b>Соль</b><span>высокая струна · G3</span></button>
+  </div>
+
+  <div class="gauge">
+    <svg viewBox="0 0 300 160" aria-hidden="true">
+      <path d="M30 150 A120 120 0 0 1 270 150" fill="none" stroke="#3a2e25" stroke-width="14" stroke-linecap="round"/>
+      <path id="okzone" d="" fill="none" stroke="#5fd18b" stroke-width="14"/>
+      <g id="ticks"></g>
+      <text x="30" y="135" fill="#b9a894" font-size="13">низко</text>
+      <text x="270" y="135" fill="#b9a894" font-size="13" text-anchor="end">высоко</text>
+      <line id="needle" x1="150" y1="150" x2="150" y2="42" stroke="#f3e9dc" stroke-width="4" stroke-linecap="round"
+            style="transform-origin:150px 150px; transition:transform .12s"/>
+      <circle cx="150" cy="150" r="8" fill="#f3e9dc"/>
+    </svg>
+    <div id="note">—</div>
+    <div id="cents">Нажмите «Начать»</div>
+    <div id="level"><i></i></div>
+    <div id="advice"></div>
+  </div>
+
+  <div class="row">
+    <button class="main" id="start">Начать</button>
+  </div>
+  <div class="row">
+    <button class="sec" id="ref">🔊 Эталон</button>
+    <button class="sec" id="voice" aria-pressed="true">🗣 Голос: вкл</button>
+  </div>
+
+  <div class="help">
+    <b>Как крутить колок.</b> «Подтяни» — струна должна звучать выше, «ослабь» — ниже.
+    Поворачивайте понемногу, на четверть оборота, и снова щипайте струну.
+    Если после поворота стрелка ушла не туда — крутите в другую сторону.
+    <br><br><b>Струна какая?</b> Тюнер сам понимает, какую струну вы щипнули. Можно выбрать её и вручную кнопкой сверху.
+  </div>
+</main>
+
+<script>
+"use strict";
+// ---------- настройки ----------
+const A4 = 440;
+const STRINGS = [
+  { name: "Ре",   label: "Струна Ре",   freq: A4 * Math.pow(2, (50 - 69) / 12) }, // D3 ≈ 146.83 Hz
+  { name: "Соль", label: "Струна Соль", freq: A4 * Math.pow(2, (55 - 69) / 12) }, // G3 ≈ 196.00 Hz
+];
+const OK_CENTS = 6;        // в пределах — «настроено»
+const MIN_RMS = 0.01;      // тише — считаем, что струна не звучит
+
+// ---------- состояние ----------
+let ctx, analyser, buf, running = false;
+let manual = null;         // выбранная вручную струна или null (авто)
+let current = 0;           // текущая струна
+const tuned = [false, false];
+let history = [];          // последние значения частоты
+let okSince = 0, lastSpoken = "", lastSpeakTime = 0, stableKey = "", stableSince = 0;
+let voiceOn = true;
+
+const $ = (id) => document.getElementById(id);
+const strBtns = [...document.querySelectorAll(".str")];
+
+// ---------- шкала ----------
+(function drawScale() {
+  const g = $("ticks");
+  for (let c = -50; c <= 50; c += 10) {
+    const a = (c / 50) * 70 * Math.PI / 180;
+    const x1 = 150 + Math.sin(a) * 108, y1 = 150 - Math.cos(a) * 108;
+    const x2 = 150 + Math.sin(a) * (c === 0 ? 92 : 99), y2 = 150 - Math.cos(a) * (c === 0 ? 92 : 99);
+    g.insertAdjacentHTML("beforeend", `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#b9a894" stroke-width="${c === 0 ? 3 : 1.5}"/>`);
+  }
+  const a = (OK_CENTS / 50) * 70 * Math.PI / 180, r = 120;
+  $("okzone").setAttribute("d", `M${150 - Math.sin(a) * r} ${150 - Math.cos(a) * r} A${r} ${r} 0 0 1 ${150 + Math.sin(a) * r} ${150 - Math.cos(a) * r}`);
+})();
+
+function setNeedle(cents) {
+  const c = Math.max(-50, Math.min(50, cents));
+  $("needle").style.transform = `rotate(${(c / 50) * 70}deg)`;
+}
+
+function selectString(i, isManual) {
+  current = i;
+  if (isManual) manual = (manual === i) ? null : i;
+  strBtns.forEach((b, k) => {
+    b.classList.toggle("active", k === current);
+    b.classList.toggle("done", tuned[k]);
+  });
+}
+strBtns.forEach((b) => b.addEventListener("click", () => selectString(+b.dataset.i, true)));
+selectString(0, false);
+
+// ---------- голос ----------
+function speak(text, force) {
+  if (!voiceOn || !("speechSynthesis" in window)) return;
+  const now = performance.now();
+  if (!force && text === lastSpoken && now - lastSpeakTime < 4500) return;
+  if (!force && now - lastSpeakTime < 2200) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "ru-RU"; u.rate = 1.0;
+  const v = speechSynthesis.getVoices().find((v) => v.lang && v.lang.startsWith("ru"));
+  if (v) u.voice = v;
+  speechSynthesis.speak(u);
+  lastSpoken = text; lastSpeakTime = now;
+}
+$("voice").addEventListener("click", () => {
+  voiceOn = !voiceOn;
+  $("voice").setAttribute("aria-pressed", voiceOn);
+  $("voice").textContent = voiceOn ? "🗣 Голос: вкл" : "🗣 Голос: выкл";
+  if (!voiceOn) speechSynthesis.cancel();
+});
+
+// ---------- эталонный звук ----------
+$("ref").addEventListener("click", async () => {
+  const ac = ensureCtx();
+  await ac.resume();
+  const t = ac.currentTime, f = STRINGS[current].freq;
+  const out = ac.createGain();
+  out.gain.setValueAtTime(0.0001, t);
+  out.gain.exponentialRampToValueAtTime(0.35, t + 0.01);
+  out.gain.exponentialRampToValueAtTime(0.0001, t + 2.2);
+  out.connect(ac.destination);
+  // щипок: основной тон + обертоны
+  [[1, 1], [2, 0.45], [3, 0.2], [4, 0.1]].forEach(([h, amp]) => {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = "sine"; o.frequency.value = f * h; g.gain.value = amp;
+    o.connect(g).connect(out); o.start(t); o.stop(t + 2.3);
+  });
+  muteUntil = performance.now() + 2400; // не слушать собственный эталон
+});
+let muteUntil = 0;
+
+// ---------- определение высоты (алгоритм YIN) ----------
+function detectPitch(x, sr) {
+  const W = Math.floor(x.length / 2);
+  const tauMin = Math.floor(sr / 500), tauMax = Math.min(W - 1, Math.floor(sr / 70));
+  const d = new Float32Array(tauMax + 1);
+  for (let tau = 1; tau <= tauMax; tau++) {
+    let s = 0;
+    for (let i = 0; i < W; i++) { const df = x[i] - x[i + tau]; s += df * df; }
+    d[tau] = s;
+  }
+  // нормированная разность
+  const cm = new Float32Array(tauMax + 1); cm[0] = 1;
+  let run = 0;
+  for (let tau = 1; tau <= tauMax; tau++) { run += d[tau]; cm[tau] = run ? d[tau] * tau / run : 1; }
+  let tau = -1;
+  for (let t = tauMin; t <= tauMax; t++) {
+    if (cm[t] < 0.15) { while (t + 1 <= tauMax && cm[t + 1] < cm[t]) t++; tau = t; break; }
+  }
+  if (tau < 0) return null;
+  // уточнение параболой
+  let better = tau;
+  if (tau > 1 && tau < tauMax) {
+    const a = cm[tau - 1], b = cm[tau], c = cm[tau + 1], den = a + c - 2 * b;
+    if (den) better = tau + (a - c) / (2 * den);
+  }
+  return { freq: sr / better, conf: 1 - cm[tau] };
+}
+
+const median = (a) => { const s = [...a].sort((p, q) => p - q); return s[s.length >> 1]; };
+const centsOf = (f, ref) => 1200 * Math.log2(f / ref);
+// приводим к ближайшей октаве нужной ноты (обертон не путает тюнер)
+const foldCents = (c) => ((c % 1200) + 1800) % 1200 - 600;
+
+// ---------- главный цикл ----------
+function ensureCtx() {
+  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+  return ctx;
+}
+
+async function start() {
+  if (running) return;
+  const ac = ensureCtx();
+  await ac.resume();
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch (e) {
+    $("cents").textContent = "Нет доступа к микрофону. Разрешите его в настройках браузера.";
+    return;
+  }
+  const src = ac.createMediaStreamSource(stream);
+  analyser = ac.createAnalyser();
+  analyser.fftSize = 4096;
+  src.connect(analyser);
+  buf = new Float32Array(analyser.fftSize);
+  running = true;
+  $("start").textContent = "Слушаю…";
+  $("start").disabled = true;
+  $("cents").textContent = "Щипните струну";
+  speak("Щипните одну струну", true);
+  if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(() => {});
+  setInterval(tick, 60);
+}
+$("start").addEventListener("click", start);
+
+function tick() {
+  analyser.getFloatTimeDomainData(buf);
+  let rms = 0; for (let i = 0; i < buf.length; i++) rms += buf[i] * buf[i];
+  rms = Math.sqrt(rms / buf.length);
+  $("level").firstElementChild.style.width = Math.min(100, rms * 600) + "%";
+
+  const speaking = "speechSynthesis" in window && speechSynthesis.speaking;
+  if (rms < MIN_RMS || speaking || performance.now() < muteUntil) { history = []; return; }
+
+  const p = detectPitch(buf, ctx.sampleRate);
+  if (!p || p.conf < 0.8 || p.freq < 70 || p.freq > 500) return;
+  history.push(p.freq); if (history.length > 5) history.shift();
+  if (history.length < 3) return;
+  const f = median(history);
+
+  // какая струна: ближайшая по звуку (если не выбрана вручную)
+  if (manual === null) {
+    const dist = STRINGS.map((s) => Math.abs(foldCents(centsOf(f, s.freq))));
+    selectString(dist[0] <= dist[1] ? 0 : 1, false);
+  }
+  const s = STRINGS[current];
+  const c = foldCents(centsOf(f, s.freq));
+  show(f, c, s);
+}
+
+function show(f, c, s) {
+  setNeedle(c);
+  $("note").textContent = s.name;
+  $("cents").textContent = `${f.toFixed(1)} Гц · ${c > 0 ? "+" : ""}${Math.round(c)} центов`;
+
+  const a = Math.abs(c);
+  let cls, text, say;
+  if (a <= OK_CENTS) {
+    cls = "ok"; text = "Отлично! Настроено"; say = `${s.label} настроена`;
+  } else {
+    const how = a > 50 ? "far" : (c < 0 ? "low" : "high");
+    const amount = a > 50 ? "сильно " : a < 20 ? "чуть-чуть " : "";
+    if (c < 0) { text = `Низко — ${amount}подтяните`; say = `${s.label}: низко. ${amount}подтяни`; }
+    else       { text = `Высоко — ${amount}ослабьте`; say = `${s.label}: высоко. ${amount}ослабь`; }
+    cls = how;
+  }
+  $("advice").className = cls;
+  $("advice").textContent = text;
+
+  // говорим только когда показание держится стабильно ~0.4 с
+  const key = current + cls + (a > 50 ? "!" : a < 20 ? "." : "");
+  const now = performance.now();
+  if (key !== stableKey) { stableKey = key; stableSince = now; return; }
+  if (now - stableSince < 400) return;
+
+  if (cls === "ok") {
+    if (!okSince) okSince = now;
+    if (now - okSince > 700 && !tuned[current]) {
+      tuned[current] = true;
+      selectString(current, false);
+      const other = 1 - current;
+      if (tuned[other]) speak("Отлично! Домбра настроена. Можно играть", true);
+      else speak(`${s.label} настроена. Теперь ${STRINGS[other].label.toLowerCase()}`, true);
+    }
+  } else {
+    okSince = 0;
+    tuned[current] = false;
+    selectString(current, false);
+    speak(say);
+  }
+}
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
