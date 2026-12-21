@@ -183,6 +183,7 @@ function setCur(i) {
 // ---------- звук ----------
 function ensureCtx() { if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)(); return ctx; }
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+let playing = [];
 function pluck(midi, when, len, vol) {
   const out = ctx.createGain();
   out.gain.setValueAtTime(0.0001, when);
@@ -193,6 +194,7 @@ function pluck(midi, when, len, vol) {
     const o = ctx.createOscillator(), g = ctx.createGain();
     o.frequency.value = mtof(midi) * h; g.gain.value = a;
     o.connect(g).connect(out); o.start(when); o.stop(when + len + 0.05);
+    playing.push(o);
   });
 }
 const secPer16 = () => 60 / (kui.tempo * $("speed").value / 100) / 4;
@@ -231,9 +233,11 @@ $("listen").onclick = listen;
 // ---------- режим «Играть самому» ----------
 async function startMic() {
   if (analyser) return true;
+  // микрофон включаем только на время режима «Играть самому»
   ensureCtx(); await ctx.resume();
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    micStream = stream;
     const src = ctx.createMediaStreamSource(stream);
     analyser = ctx.createAnalyser();
     analyser.fftSize = 16384;
@@ -343,8 +347,17 @@ function speak(t) {
   const v = speechSynthesis.getVoices().find((v) => v.lang && v.lang.startsWith("ru")); if (v) u.voice = v;
   speechSynthesis.speak(u);
 }
+let micStream = null;
+function releaseMic() {
+  // пока микрофон открыт, Android может делать звук тихим, как при звонке
+  if (micStream) micStream.getTracks().forEach((t) => t.stop());
+  micStream = null; analyser = null;
+}
 function stopAll() {
   mode = "idle";
+  releaseMic();
+  playing.forEach((o) => { try { o.stop(); } catch (e) {} });
+  playing = [];
   cancelAnimationFrame(listenRAF);
   if (micTimer) { clearInterval(micTimer); micTimer = null; }
   $("listen").textContent = "▶ Послушать";

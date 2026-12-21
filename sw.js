@@ -1,5 +1,5 @@
 // Простое офлайн-кэширование: сначала сеть, при её отсутствии — кэш.
-const CACHE = "dombra-v4";
+const CACHE = "dombra-v5";
 const FILES = ["./", "index.html", "manifest.json", "icon.svg", "lesson.html", "kuis.js"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))));
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
