@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b1410">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Домбра — уроки кюев</title>
+<style>
+  :root { --bg:#1b1410; --card:#2a201a; --line:#3a2e25; --text:#f3e9dc; --muted:#b9a894; --ok:#5fd18b; --warn:#f2b84b; --bad:#ef6b5b; --accent:#d9a066; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; -webkit-tap-highlight-color:transparent; }
+  main { max-width:560px; margin:0 auto; padding:14px 14px 32px; display:flex; flex-direction:column; gap:12px; }
+  nav { display:flex; gap:8px; }
+  nav a { flex:1; text-align:center; padding:10px; border-radius:12px; background:var(--card); color:var(--muted); text-decoration:none; font-weight:600; }
+  nav a.on { color:#1b1410; background:var(--accent); }
+  .kuis { display:flex; flex-direction:column; gap:8px; }
+  .kui { background:var(--card); border:2px solid transparent; border-radius:14px; padding:12px 14px; text-align:left; color:var(--text); font:inherit; cursor:pointer; }
+  .kui b { font-size:18px; } .kui small { display:block; color:var(--muted); margin-top:2px; }
+  .kui.on { border-color:var(--accent); }
+  .tip { color:var(--muted); font-size:14px; line-height:1.4; }
+  .phrase { display:flex; align-items:center; gap:8px; }
+  .phrase button { width:48px; height:44px; border-radius:12px; border:0; background:var(--card); color:var(--text); font-size:20px; cursor:pointer; }
+  .phrase .lbl { flex:1; text-align:center; font-weight:600; }
+  .phrase .lbl small { display:block; color:var(--muted); font-weight:400; font-size:13px; }
+  #tabwrap { background:var(--card); border-radius:16px; padding:10px 0; overflow-x:auto; scroll-behavior:smooth; }
+  #tab { display:flex; padding:0 40%; position:relative; }
+  .names { position:sticky; left:0; z-index:2; display:flex; flex-direction:column; gap:6px; padding:0 6px; background:var(--card); font-size:12px; color:var(--muted); justify-content:center; }
+  .col { display:flex; flex-direction:column; gap:6px; align-items:center; padding:0 2px; flex:none; }
+  .col.barstart { border-left:2px solid var(--line); margin-left:4px; padding-left:6px; }
+  .cell { width:34px; height:34px; border-radius:9px; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:17px; background:#3a2e25; }
+  .cell.empty { background:transparent; color:#5a4a3c; }
+  .col.cur .cell:not(.empty) { background:var(--accent); color:#1b1410; transform:scale(1.12); }
+  .col.done .cell:not(.empty) { background:#2f4a37; color:var(--ok); }
+  .col.miss .cell:not(.empty) { background:#5a2b25; color:#ffd0c8; }
+  .col.out { opacity:.35; }
+  .now { background:var(--card); border-radius:16px; padding:14px; text-align:center; }
+  .now .big { font-size:24px; font-weight:700; }
+  .now .msg { margin-top:6px; min-height:22px; color:var(--muted); }
+  .now .msg.ok { color:var(--ok); } .now .msg.bad { color:var(--bad); }
+  .row { display:flex; gap:8px; }
+  .btn { flex:1; border:0; border-radius:14px; padding:14px 8px; font:inherit; font-weight:700; cursor:pointer; background:var(--card); color:var(--text); font-size:15px; }
+  .btn.main { background:var(--accent); color:#1b1410; font-size:17px; }
+  .btn[disabled] { opacity:.5; }
+  label.sp { display:flex; align-items:center; gap:10px; color:var(--muted); font-size:14px; }
+  label.sp input { flex:1; accent-color:var(--accent); }
+  .help { color:var(--muted); font-size:14px; line-height:1.45; background:var(--card); border-radius:14px; padding:12px 14px; }
+  .help b { color:var(--text); }
+  #level { height:5px; background:var(--line); border-radius:3px; overflow:hidden; margin-top:10px; }
+  #level i { display:block; height:100%; width:0; background:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <nav><a href="./">Тюнер</a><a href="lesson.html" class="on">Кюи</a></nav>
+
+  <div class="kuis" id="kuis"></div>
+  <div class="tip" id="tip"></div>
+
+  <div class="phrase">
+    <button id="prev" aria-label="Предыдущая фраза">◀</button>
+    <div class="lbl"><span id="plbl">Фраза 1</span><small id="psub"></small></div>
+    <button id="next" aria-label="Следующая фраза">▶</button>
+  </div>
+
+  <div id="tabwrap"><div id="tab"></div></div>
+
+  <div class="now">
+    <div class="big" id="big">—</div>
+    <div class="msg" id="msg">Нажмите «Послушать», потом «Играть самому»</div>
+    <div id="level"><i></i></div>
+  </div>
+
+  <div class="row">
+    <button class="btn" id="listen">▶ Послушать</button>
+    <button class="btn main" id="learn">🎤 Играть самому</button>
+  </div>
+  <div class="row">
+    <button class="btn" id="skip">Пропустить удар</button>
+    <button class="btn" id="whole">Весь кюй: выкл</button>
+  </div>
+  <label class="sp">Темп <input type="range" id="speed" min="30" max="100" value="50"> <span id="spv">50%</span></label>
+
+  <div class="help">
+    <b>Как читать.</b> Верхняя строка — струна <b>Соль</b>, нижняя — струна <b>Ре</b>.
+    Цифра — лад, который зажать (0 — открытая струна, ничего не зажимать). Пусто — эту струну не трогать.
+    Лады считаются от головки грифа: 1-й лад ближе всего к колкам.
+    <br><br><b>Режим «Играть самому».</b> Приложение ждёт, пока вы сыграете подсвеченный удар правильно, и только потом идёт дальше.
+    Торопиться не нужно. Если удар не получается — «Пропустить удар».
+  </div>
+</main>
+
+<script src="kuis.js"></script>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const PHRASE_BARS = 2;
+
+let kui, strokes, phrases, phraseIdx = 0, whole = false;
+let cur = 0;                 // индекс текущего удара
+let mode = "idle";           // idle | listen | learn
+let ctx, analyser, timeBuf, freqBuf, micTimer = null;
+
+// ---------- выбор кюя ----------
+function renderKuiList() {
+  $("kuis").innerHTML = KUIS.map((k, i) =>
+    `<button class="kui" data-i="${i}"><b>${k.title}</b><small>${k.author} · ${k.level}</small></button>`).join("");
+  document.querySelectorAll(".kui").forEach((b) => b.onclick = () => selectKui(+b.dataset.i));
+}
+function selectKui(i) {
+  stopAll();
+  kui = KUIS[i];
+  localStorage.setItem("dombra.kui", i);
+  document.querySelectorAll(".kui").forEach((b, k) => b.classList.toggle("on", k === i));
+  $("tip").textContent = kui.tip;
+  strokes = parseKui(kui);
+  phrases = [];
+  const nb = kui.bars.length, per = kui.drone ? 1 : PHRASE_BARS; // у Қара жорға такты длинные
+  for (let b = 0; b < nb; b += per) phrases.push([b, Math.min(nb, b + per) - 1]);
+  phraseIdx = 0;
+  say("Нажмите «Послушать», потом «Играть самому»");
+  renderTab();
+  setPhrase(0);
+}
+
+function range() {
+  if (whole) return [0, strokes.length - 1];
+  const [b0, b1] = phrases[phraseIdx];
+  let a = strokes.findIndex((s) => s.bar === b0), z = a;
+  while (z + 1 < strokes.length && strokes[z + 1].bar <= b1) z++;
+  return [a, z];
+}
+function setPhrase(i) {
+  stopAll();
+  phraseIdx = Math.max(0, Math.min(phrases.length - 1, i));
+  const [b0, b1] = phrases[phraseIdx];
+  $("plbl").textContent = whole ? "Весь кюй" : `Фраза ${phraseIdx + 1} из ${phrases.length}`;
+  $("psub").textContent = whole ? `${kui.bars.length} тактов` : (b0 === b1 ? `такт ${b0 + 1}` : `такты ${b0 + 1}–${b1 + 1}`);
+  const [a, z] = range();
+  document.querySelectorAll(".col").forEach((c, k) => {
+    c.classList.remove("done", "miss");
+    c.classList.toggle("out", k < a || k > z);
+  });
+  setCur(a);
+}
+$("prev").onclick = () => setPhrase(phraseIdx - 1);
+$("next").onclick = () => setPhrase(phraseIdx + 1);
+$("whole").onclick = () => { whole = !whole; $("whole").textContent = "Весь кюй: " + (whole ? "вкл" : "выкл"); setPhrase(phraseIdx); };
+
+// ---------- таблица ----------
+function renderTab() {
+  let html = `<div class="names"><div style="height:34px;line-height:34px">Соль</div><div style="height:34px;line-height:34px">Ре</div></div>`;
+  strokes.forEach((s, i) => {
+    const barStart = i === 0 || strokes[i - 1].bar !== s.bar;
+    const w = 34 + Math.max(0, s.dur - 2) * 6; // длинные удары шире
+    const cell = (v) => v === null ? `<div class="cell empty" style="width:${w}px">·</div>` : `<div class="cell" style="width:${w}px">${v}</div>`;
+    html += `<div class="col${barStart ? " barstart" : ""}" data-i="${i}">${cell(s.g)}${cell(s.d)}</div>`;
+  });
+  $("tab").innerHTML = html;
+  document.querySelectorAll(".col").forEach((c) => c.onclick = () => { if (mode !== "listen") setCur(+c.dataset.i); });
+}
+function setCur(i) {
+  const cols = document.querySelectorAll(".col");
+  if (cols[cur]) cols[cur].classList.remove("cur");
+  cur = i;
+  const c = cols[cur];
+  if (!c) return;
+  c.classList.add("cur");
+  const wrap = $("tabwrap");
+  wrap.scrollLeft = c.offsetLeft - wrap.clientWidth / 2 + c.clientWidth / 2;
+  const s = strokes[cur];
+  const part = [];
+  if (s.g !== null) part.push(`Соль: ${s.g === 0 ? "открытая" : s.g + " лад"}`);
+  if (s.d !== null) part.push(`Ре: ${s.d === 0 ? "открытая" : s.d + " лад"}`);
+  $("big").textContent = part.join(" · ");
+}
+
+// ---------- звук ----------
+function ensureCtx() { if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)(); return ctx; }
+const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+function pluck(midi, when, len, vol) {
+  const out = ctx.createGain();
+  out.gain.setValueAtTime(0.0001, when);
+  out.gain.exponentialRampToValueAtTime(vol, when + 0.008);
+  out.gain.exponentialRampToValueAtTime(0.0001, when + len);
+  out.connect(ctx.destination);
+  [[1, 1], [2, 0.5], [3, 0.25], [4, 0.12], [5, 0.06]].forEach(([h, a]) => {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = mtof(midi) * h; g.gain.value = a;
+    o.connect(g).connect(out); o.start(when); o.stop(when + len + 0.05);
+  });
+}
+const secPer16 = () => 60 / (kui.tempo * $("speed").value / 100) / 4;
+$("speed").oninput = () => $("spv").textContent = $("speed").value + "%";
+
+// ---------- режим «Послушать» ----------
+let listenRAF = 0;
+async function listen() {
+  if (mode === "listen") { stopAll(); return; }
+  stopAll();
+  ensureCtx(); await ctx.resume();
+  mode = "listen"; $("listen").textContent = "■ Стоп";
+  const [a, z] = range();
+  const t0 = ctx.currentTime + 0.15, sp = secPer16(), base = strokes[a].t;
+  const times = [];
+  for (let i = a; i <= z; i++) {
+    const s = strokes[i], when = t0 + (s.t - base) * sp;
+    times.push(when);
+    const len = Math.min(1.6, Math.max(0.35, s.dur * sp * 2.2));
+    if (s.mTop !== null) pluck(s.mTop, when, len, 0.22);
+    if (s.mBot !== null && s.mBot !== s.mTop) pluck(s.mBot, when, len, 0.16);
+  }
+  const end = t0 + (strokes[z].t + strokes[z].dur - base) * sp;
+  const step = () => {
+    if (mode !== "listen") return;
+    const now = ctx.currentTime;
+    let k = times.length - 1; while (k > 0 && times[k] > now) k--;
+    if (a + k !== cur) setCur(a + k);
+    if (now > end + 0.3) { stopAll(); setCur(a); return; }
+    listenRAF = requestAnimationFrame(step);
+  };
+  step();
+}
+$("listen").onclick = listen;
+
+// ---------- режим «Играть самому» ----------
+async function startMic() {
+  if (analyser) return true;
+  ensureCtx(); await ctx.resume();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const src = ctx.createMediaStreamSource(stream);
+    analyser = ctx.createAnalyser();
+    analyser.fftSize = 16384;
+    analyser.smoothingTimeConstant = 0;
+    src.connect(analyser);
+    timeBuf = new Float32Array(2048);
+    freqBuf = new Float32Array(analyser.frequencyBinCount);
+    return true;
+  } catch (e) {
+    say("Нет доступа к микрофону. Разрешите его в настройках браузера.", "bad");
+    return false;
+  }
+}
+
+let baseRms = 0, lastOnset = 0, checks = [], strokeOK = false;
+async function learn() {
+  if (mode === "learn") { stopAll(); return; }
+  stopAll();
+  if (!(await startMic())) return;
+  mode = "learn"; $("learn").textContent = "■ Стоп";
+  const [a] = range();
+  if (cur < a || cur > range()[1]) setCur(a);
+  say("Сыграйте подсвеченный удар");
+  micTimer = setInterval(micTick, 25);
+}
+$("learn").onclick = learn;
+
+function rmsNow() {
+  analyser.getFloatTimeDomainData(timeBuf); // последние 2048 отсчётов (~45 мс)
+  let s = 0; for (let i = 0; i < timeBuf.length; i++) s += timeBuf[i] * timeBuf[i];
+  return Math.sqrt(s / timeBuf.length);
+}
+
+function micTick() {
+  const now = performance.now(), r = rmsNow();
+  $("level").firstElementChild.style.width = Math.min(100, r * 500) + "%";
+  // новый удар: резкий рост громкости
+  if (r > 0.012 && r > baseRms * 1.8 && now - lastOnset > 140) {
+    lastOnset = now;
+    checks = [now + 110, now + 230, now + 380];
+    strokeOK = false;
+  }
+  baseRms = baseRms * 0.85 + r * 0.15;
+  if (checks.length && now >= checks[0]) {
+    checks.shift();
+    if (!strokeOK && strokeMatches(strokes[cur])) { strokeOK = true; checks = []; advance(true); }
+    else if (!checks.length && !strokeOK) miss();
+  }
+}
+
+// Сила звука ноты в спектре: сумма гармоник 2..6 (у основного тона соседние ноты слишком близко)
+function noteScore(midi) {
+  const f = mtof(midi), binHz = ctx.sampleRate / analyser.fftSize;
+  let s = 0;
+  for (let h = 1; h <= 6; h++) {
+    const k = Math.round(f * h / binHz);
+    let m = -200;
+    for (let j = k - 1; j <= k + 1; j++) if (freqBuf[j] > m) m = freqBuf[j];
+    s += Math.pow(10, m / 20) * (h === 1 ? 0.5 : 1);
+  }
+  return s;
+}
+function strokeMatches(s) {
+  analyser.getFloatFrequencyData(freqBuf);
+  const key = s.mTop !== null ? s.mTop : s.mBot;
+  const other = s.mTop !== null ? s.mBot : null;
+  const sk = noteScore(key);
+  let best = 0;
+  for (const dm of [-2, -1, 1, 2]) {
+    const m = key + dm;
+    if (m === other) continue;
+    best = Math.max(best, noteScore(m));
+  }
+  window.__last = { key, sk, best };
+  return sk > best * 1.15 && sk > 0.002;
+}
+
+let missCount = 0;
+function advance(ok) {
+  const cols = document.querySelectorAll(".col");
+  cols[cur].classList.add(ok ? "done" : "miss");
+  missCount = 0;
+  const [a, z] = range();
+  if (cur >= z) {
+    say("Фраза сыграна! Молодец. Ещё раз или ▶ дальше", "ok");
+    speak("Молодец! Фраза сыграна");
+    setTimeout(() => { if (mode === "learn") { document.querySelectorAll(".col").forEach((c) => c.classList.remove("done", "miss")); setCur(a); } }, 1500);
+    return;
+  }
+  setCur(cur + 1);
+  say(ok ? "Верно ✓" : "Пропущено", ok ? "ok" : "");
+}
+function miss() {
+  missCount++;
+  document.querySelectorAll(".col")[cur].classList.add("miss");
+  say("Не тот звук — проверьте лад и струну", "bad");
+  if (missCount === 3) speak("Проверьте лад. " + $("big").textContent.replace(/·/g, ","));
+}
+$("skip").onclick = () => { if (strokes) advance(false); };
+
+// ---------- общее ----------
+function say(t, cls) { $("msg").textContent = t; $("msg").className = "msg " + (cls || ""); }
+function speak(t) {
+  if (!("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(t); u.lang = "ru-RU";
+  const v = speechSynthesis.getVoices().find((v) => v.lang && v.lang.startsWith("ru")); if (v) u.voice = v;
+  speechSynthesis.speak(u);
+}
+function stopAll() {
+  mode = "idle";
+  cancelAnimationFrame(listenRAF);
+  if (micTimer) { clearInterval(micTimer); micTimer = null; }
+  $("listen").textContent = "▶ Послушать";
+  $("learn").textContent = "🎤 Играть самому";
+}
+
+renderKuiList();
+selectKui(+(localStorage.getItem("dombra.kui") || 0));
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
